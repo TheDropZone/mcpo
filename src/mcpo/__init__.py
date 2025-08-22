@@ -61,15 +61,23 @@ def main(
         Optional[str], typer.Option("--ssl-keyfile", "-K", help="SSL keyfile")
     ] = None,
     path_prefix: Annotated[
-        Optional[str], typer.Option("--path-prefix", help="URL prefix")
+        Optional[str],
+        typer.Option(
+            "--path-prefix",
+            help="URL prefix. Can also be set with PATH_PREFIX environment variable.",
+        ),
     ] = None,
     headers: Annotated[
         Optional[str], typer.Option("--header", "-H", help="Headers in JSON format")
     ] = None,
     hot_reload: Annotated[
-        Optional[bool], typer.Option("--hot-reload", help="Enable hot reload for config file changes")
+        Optional[bool],
+        typer.Option("--hot-reload", help="Enable hot reload for config file changes"),
     ] = False,
 ):
+    # Load .env file from the current directory if it exists
+    load_dotenv()
+
     server_command = None
     if not config_path:
         # Find the position of "--"
@@ -102,7 +110,7 @@ def main(
 
         if env_path:
             # Load environment variables from the specified file
-            load_dotenv(env_path)
+            load_dotenv(env_path, override=True)
             env_dict.update(dict(os.environ))
 
         # Set environment variables
@@ -111,16 +119,17 @@ def main(
     except Exception as e:
         pass
 
-    # Whatever the prefix is, make sure it starts and ends with a /
-    if path_prefix is None:
-        # Set default value
-        path_prefix = "/"
-    # if prefix doesn't end with a /, add it
-    if not path_prefix.endswith("/"):
-        path_prefix = f"{path_prefix}/"
-    # if prefix doesn't start with a /, add it
-    if not path_prefix.startswith("/"):
-        path_prefix = f"/{path_prefix}"
+    # Determine path prefix, giving precedence to the command-line option
+    effective_path_prefix = path_prefix or os.environ.get("PATH_PREFIX")
+
+    # Normalize the path prefix to start and end with a slash
+    if effective_path_prefix:
+        if not effective_path_prefix.startswith("/"):
+            effective_path_prefix = f"/{effective_path_prefix}"
+        if not effective_path_prefix.endswith("/"):
+            effective_path_prefix = f"{effective_path_prefix}/"
+    else:
+        effective_path_prefix = "/"
 
     # Run your async run function from mcpo.main
     asyncio.run(
@@ -138,7 +147,7 @@ def main(
             server_command=server_command,
             ssl_certfile=ssl_certfile,
             ssl_keyfile=ssl_keyfile,
-            path_prefix=path_prefix,
+            path_prefix=effective_path_prefix,
             headers=headers,
             hot_reload=hot_reload,
         )

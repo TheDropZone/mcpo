@@ -152,7 +152,7 @@ def create_sub_app(server_name: str, server_cfg: Dict[str, Any], cors_allow_orig
 
 def mount_config_servers(main_app: FastAPI, config_data: Dict[str, Any],
                         cors_allow_origins, api_key: Optional[str], strict_auth: bool,
-                        api_dependency, connection_timeout, lifespan, path_prefix: str):
+                        api_dependency, connection_timeout, lifespan):
     """Mount MCP servers from config data."""
     mcp_servers = config_data.get("mcpServers", {})
 
@@ -162,13 +162,13 @@ def mount_config_servers(main_app: FastAPI, config_data: Dict[str, Any],
             server_name, server_cfg, cors_allow_origins, api_key,
             strict_auth, api_dependency, connection_timeout, lifespan
         )
-        main_app.mount(f"{path_prefix}{server_name}", sub_app)
+        main_app.mount(f"/{server_name}", sub_app)
 
 
-def unmount_servers(main_app: FastAPI, path_prefix: str, server_names: list):
+def unmount_servers(main_app: FastAPI, server_names: list):
     """Unmount specific MCP servers."""
     for server_name in server_names:
-        mount_path = f"{path_prefix}{server_name}"
+        mount_path = f"/{server_name}"
         # Find and remove the mount
         routes_to_remove = []
         for route in main_app.router.routes:
@@ -201,12 +201,11 @@ async def reload_config_handler(main_app: FastAPI, new_config_data: Dict[str, An
         api_dependency = getattr(main_app.state, 'api_dependency', None)
         connection_timeout = getattr(main_app.state, 'connection_timeout', None)
         lifespan = getattr(main_app.state, 'lifespan', None)
-        path_prefix = getattr(main_app.state, 'path_prefix', "/")
 
         # Remove servers that are no longer in config
         if servers_to_remove:
             logger.info(f"Removing servers: {list(servers_to_remove)}")
-            unmount_servers(main_app, path_prefix, list(servers_to_remove))
+            unmount_servers(main_app, list(servers_to_remove))
 
         # Check for configuration changes in existing servers
         servers_to_update = []
@@ -219,7 +218,7 @@ async def reload_config_handler(main_app: FastAPI, new_config_data: Dict[str, An
         # Remove and re-add updated servers
         if servers_to_update:
             logger.info(f"Updating servers: {servers_to_update}")
-            unmount_servers(main_app, path_prefix, servers_to_update)
+            unmount_servers(main_app, servers_to_update)
             servers_to_add.update(servers_to_update)
 
         # Add new servers and updated servers
@@ -232,7 +231,7 @@ async def reload_config_handler(main_app: FastAPI, new_config_data: Dict[str, An
                         server_name, server_cfg, cors_allow_origins, api_key,
                         strict_auth, api_dependency, connection_timeout, lifespan
                     )
-                    main_app.mount(f"{path_prefix}{server_name}", sub_app)
+                    main_app.mount(f"/{server_name}", sub_app)
                 except Exception as e:
                     logger.error(f"Failed to create server '{server_name}': {e}")
                     # Rollback on failure
@@ -464,6 +463,12 @@ async def run(
     ssl_keyfile = kwargs.get("ssl_keyfile")
     path_prefix = kwargs.get("path_prefix") or "/"
 
+    # Format path_prefix for root_path (no trailing slash, except for "/")
+    root_path = path_prefix
+    if root_path != "/" and root_path.endswith('/'):
+        root_path = root_path[:-1]
+
+
     # Configure basic logging
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -491,7 +496,7 @@ async def run(
         logger.info(f"  SSL Certificate File: {ssl_certfile}")
     if ssl_keyfile:
         logger.info(f"  SSL Key File: {ssl_keyfile}")
-    logger.info(f"  Path Prefix: {path_prefix}")
+    logger.info(f"  Path Prefix: {path_prefix if path_prefix != '/' else 'None'}")
 
     # Create shutdown handler
     shutdown_handler = GracefulShutdown()
@@ -503,6 +508,7 @@ async def run(
         ssl_certfile=ssl_certfile,
         ssl_keyfile=ssl_keyfile,
         lifespan=lifespan,
+        root_path=root_path,
     )
 
     # Pass shutdown handler to app state
@@ -559,7 +565,7 @@ async def run(
         config_data = load_config(config_path)
         mount_config_servers(
             main_app, config_data, cors_allow_origins, api_key, strict_auth,
-            api_dependency, connection_timeout, lifespan, path_prefix
+            api_dependency, connection_timeout, lifespan
         )
 
         # Store config info and app state for hot reload
