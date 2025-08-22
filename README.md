@@ -72,6 +72,33 @@ uvx mcpo --port 8000 --api-key "top-secret" -- uvx mcp-server-time --local-timez
 
 That’s it. Your MCP tool is now available at http://localhost:8000 with a generated OpenAPI schema — test it live at [http://localhost:8000/docs](http://localhost:8000/docs).
 
+### 🛣️ URL Path Prefixing
+
+You can serve all tools under a specific URL prefix. This is useful when running `mcpo` behind a reverse proxy or in a containerized environment where you want to route requests based on a path.
+
+You can set the prefix using the `--path-prefix` command-line option or the `PATH_PREFIX` environment variable. The command-line option takes precedence.
+
+**Example with command-line option:**
+
+```bash
+mcpo --path-prefix "/api/v1" -- your_mcp_server_command
+```
+
+Now, your tools will be available at `http://localhost:8000/api/v1/<tool_name>`, and the main documentation will be at `http://localhost:8000/api/v1/docs`.
+
+**Example with environment variable:**
+
+```bash
+export PATH_PREFIX="/api/v1"
+mcpo -- your_mcp_server_command
+```
+
+This is especially useful for Docker deployments:
+
+```bash
+docker run -p 8000:8000 -e PATH_PREFIX="/api/v1" ghcr.io/open-webui/mcpo:main -- your_mcp_server_command
+```
+
 🤝 **To integrate with Open WebUI after launching the server, check our [docs](https://docs.openwebui.com/openapi-servers/open-webui/).**
 
 ### 🔄 Using a Config File
